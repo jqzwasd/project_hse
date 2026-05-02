@@ -1,0 +1,30 @@
+# Создайте файл .gitignore
+echo "# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+
+# Проект специфичные
+uploads/
+cache/
+*.db
+*.sqlite
+
+# Логи
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+" > .gitignore
