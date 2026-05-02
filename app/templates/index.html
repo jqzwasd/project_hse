@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio Search App</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎵 Audio Search</h1>
+            <p>Загрузите аудиофайл и находите нужные фрагменты по тексту</p>
+        </div>
+
+        <div class="main-content">
+            <div class="upload-section">
+                <h2 class="section-title">📁 Загрузка аудио</h2>
+                <div class="file-upload" id="dropZone">
+                    <div class="upload-icon">📁</div>
+                    <p>Перетащите аудиофайл сюда или</p>
+                    <input type="file" id="fileInput" accept="audio/*,video/*" class="file-input">
+                    <button class="upload-btn" id="uploadBtn">
+                        Выбрать файл
+                    </button>
+                </div>
+
+                <div class="player-section" id="playerSection">
+                    <h3>🎵 Плеер</h3>
+                    <audio controls class="audio-player" id="audioPlayer"></audio>
+                    <div class="stats" id="transcriptionStats"></div>
+                </div>
+                <div class="karaoke-control"  id="karaokeControl" style="display: none;">
+                    <label class="karaoke-toggle">
+                        <input type="checkbox" id="karaokeToggle" disabled>
+                        <span class="karaoke-slider"></span>
+                    </label>
+                    <span class="karaoke-label">🎤 Синхронизация аудио и текста</span>
+                </div>
+            </div>
+
+            <div class="search-section">
+                <h2 class="section-title">🔍 Поиск по аудио</h2>
+                <div class="search-box">
+                    <input type="text" class="search-input" id="searchInput" 
+                           placeholder="Введите текст для поиска...">
+                    <button class="search-btn" id="searchBtn">Найти</button>
+                </div>
+
+                <div class="results-section" id="resultsSection">
+                    <div class="loading" id="searchLoading">
+                        <div class="spinner"></div>
+                        <p>Поиск...</p>
+                    </div>
+                    <div id="searchResults"></div>
+                </div>
+
+                <div class="transcription-preview" id="transcriptionPreview">
+                    <h4>📝 Полный текст транскрипции</h4>
+                    <div id="fullTranscription"></div>
+                </div>
+            </div>
+            <div class="progress-section" id="progressSection">
+                <div class="progress-header">
+                    <div class="progress-title">🚀 Обработка аудио</div>
+                    <div class="progress-text" id="progressText">Прогресс: 0%</div>
+                </div>
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="progressBar" style="width: 0%">0%</div>
+                </div>
+                <div class="progress-message" id="progressMessage">Подготовка...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

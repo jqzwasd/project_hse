@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  transcription-app:
+    build: .
+    container_name: transcription-app
+    ports:
+      - "5001:5000"
+    volumes:
+      # Для сохранения загруженных файлов (опционально)
+      - ./uploads:/uploads
+      # Для кэширования моделей (чтобы не скачивать каждый раз)
+      - ./cache:/root/.cache/huggingface
+    environment:
+      - FLASK_ENV=production
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 8G
+        reservations:
+          cpus: '2'
+          memory: 4G
