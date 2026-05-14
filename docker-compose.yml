@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   transcription-app:
     build: .
     container_name: transcription-app
     ports:
-      - "5001:5000"
+      - "3030:5000"
     volumes:
       # Для сохранения загруженных файлов (опционально)
       - ./uploads:/uploads
