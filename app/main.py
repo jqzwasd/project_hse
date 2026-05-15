@@ -7,12 +7,10 @@ from flask_cors import CORS
 import os
 from werkzeug.utils import secure_filename
 from flask_socketio import SocketIO, emit
-import time
-import threading
 
 app = Flask(__name__)
 CORS(app)
-socketio = SocketIO(app, cors_allowed_origins="*")
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 app.config['UPLOAD_FOLDER'] = os.environ.get('UPLOAD_FOLDER', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = int(os.environ.get('MAX_CONTENT_LENGTH', 500 * 1024 * 1024))
@@ -43,97 +41,73 @@ class AudioSearcher:
         return text
 
     def transcribe_with_timestamps(self, audio_path, sid=None):
-        """Транскрибирует аудио с временными метками для каждого предложения"""
+        """Транскрибирует аудио по 30-секундным чанкам с реальным прогрессом"""
         def send_progress(progress, message):
             if sid:
                 socketio.emit('progress', {'progress': progress, 'message': message}, room=sid)
-        
-        send_progress(10, 'Загрузка аудио...')
-        
-        print("Загрузка аудио...")
-        
+
+        send_progress(5, 'Загрузка аудио...')
+
         try:
             audio, sr = librosa.load(audio_path, sr=16000)
         except Exception as e:
             print(f"Error loading audio: {e}")
             return {"error": str(e)}
-        
+
         total_duration = len(audio) / sr
         print(f"Длительность аудио: {total_duration/60:.1f} минут")
-        
-        send_progress(30, 'Начало транскрипции...')
-        
-        # Запускаем поток для имитации прогресса во время обработки
-        if sid:
-            progress_thread = threading.Thread(target=simulate_progress, args=(sid, total_duration))
-            progress_thread.daemon = True
-            progress_thread.start()
-        
-        # Транскрибируем все аудио с временными метками
-        result = self.pipe(
-            audio,
-            return_timestamps=True,
-            generate_kwargs={
-                "task": "transcribe",
-                "language": "russian",
-                "temperature": 0.0,
-            }
-        )
-        
-        # Обрабатываем результат с временными метками
+
+        chunk_length_s = 30
+        chunk_samples = chunk_length_s * sr
+        num_chunks = max(1, (len(audio) + chunk_samples - 1) // chunk_samples)
+
+        send_progress(10, f'Транскрипция: 0 из {num_chunks}')
+
         segments = []
-        if "chunks" in result:
-            for chunk in result["chunks"]:
-                cleaned_text = self.clean_text(chunk["text"])
-                if cleaned_text and len(cleaned_text) > 5:  # Фильтруем слишком короткие
+        full_text_parts = []
+
+        for i in range(num_chunks):
+            start_sample = i * chunk_samples
+            end_sample = min(start_sample + chunk_samples, len(audio))
+            chunk_audio = audio[start_sample:end_sample]
+            chunk_offset = start_sample / sr
+
+            result = self.pipe(
+                chunk_audio,
+                return_timestamps=True,
+                generate_kwargs={
+                    "task": "transcribe",
+                    "language": "russian",
+                    "temperature": 0.0,
+                },
+            )
+
+            for c in result.get("chunks", []):
+                ts = c.get("timestamp") or (0, 0)
+                ts_start = chunk_offset + (ts[0] or 0)
+                ts_end = chunk_offset + (ts[1] or (end_sample - start_sample) / sr)
+                cleaned = self.clean_text(c["text"])
+                if cleaned and len(cleaned) > 5:
                     segments.append({
-                        "text": cleaned_text,
-                        "start": chunk["timestamp"][0],
-                        "end": chunk["timestamp"][1],
-                        "duration": chunk["timestamp"][1] - chunk["timestamp"][0]
+                        "text": cleaned,
+                        "start": ts_start,
+                        "end": ts_end,
+                        "duration": ts_end - ts_start,
                     })
-        
-        # Отправляем финальный прогресс только ОДИН раз
+
+            full_text_parts.append(self.clean_text(result.get("text", "")))
+
+            progress = 10 + int(85 * (i + 1) / num_chunks)
+            send_progress(progress, f'Транскрипция: {i + 1} из {num_chunks}')
+
         send_progress(100, 'Завершено!')
-        
+
         return {
-            "full_text": self.clean_text(result["text"]),
+            "full_text": " ".join(p for p in full_text_parts if p).strip(),
             "segments": segments,
             "total_duration": total_duration,
-            "segment_count": len(segments)
+            "segment_count": len(segments),
         }
-
-def simulate_progress(sid, duration):
-    """Имитирует плавный прогресс во время обработки аудио"""
-    # Базовое время обработки (можно настраивать в зависимости от длительности)
-    base_processing_time = min(duration * 0.1, 30)  # Не более 30 секунд имитации
-    
-    start_time = time.time()
-    end_time = start_time + base_processing_time
-    
-    current_progress = 30
-    
-    while time.time() < end_time and current_progress < 95:  # Останавливаемся на 95%
-        elapsed = time.time() - start_time
-        progress_ratio = elapsed / base_processing_time
-        
-        # Плавное увеличение от 30% до 95%
-        current_progress = 30 + int(65 * progress_ratio)
-        
-        # Сообщения в зависимости от прогресса
-        if current_progress < 50:
-            message = 'Анализ аудио...'
-        elif current_progress < 70:
-            message = 'Распознавание речи...'
-        else:
-            message = 'Обработка сегментов...'
-        
-        socketio.emit('progress', {
-            'progress': current_progress,
-            'message': message
-        }, room=sid)
-        
-        time.sleep(0.5)  # Обновляем каждые 0.5 секунд
 
 # Инициализация модели
 searcher = AudioSearcher()
@@ -222,4 +196,4 @@ def get_transcription():
         return jsonify({"error": "No transcription available"}), 404
 
 if __name__ == '__main__':
-    socketio.run(app, debug=True, host='0.0.0.0', port=5000)
+    socketio.run(app, debug=False, host='0.0.0.0', port=5000, allow_unsafe_werkzeug=True)
